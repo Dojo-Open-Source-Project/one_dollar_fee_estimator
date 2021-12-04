@@ -29,7 +29,9 @@ From the results of calls made to `getblocktemplate()`, it's possible to determi
 
 The use of a rolling median instead of a rolling average allows to filter out outliers in the growth rate. These outliers usually correspond to punctual injections of large volumes of transactions into the mempool.
 
-### Behavior and limitations
+### Behavior & Limitations
+
+- Important: The injection of transactions paying very high fees during a few minutes may lead to a temporary overshoot of the rolling median. This algorithm doesn't implement any mechanism capping the value of the estimated fee. It's the responsibility of the software client consuming the data feed to implement specific controls and rules based on the specificities of the use cases that it supports.
 
 - This algorithm doesn't try to guess when the next block will be found since it's impossible. As a consequence, the longer it takes before a block is found, the lower the probability that first estimates made for the block will be high enough for a confirmation of the transaction by the next block.
 
