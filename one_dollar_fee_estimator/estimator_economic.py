@@ -1,0 +1,180 @@
+import sys
+import getopt
+import time
+import math
+import copy
+import statistics
+from collections import defaultdict
+from bitcoinrpc.authproxy import AuthServiceProxy
+
+
+'''
+Class implemeting a ring buffer
+'''
+class RingBuffer:
+
+  def __init__(self, size_max):
+    self.max = size_max
+    self.data = []
+    self.cur = 0
+
+  def append(self, x):
+    if len(self.data) < self.max:
+      self.data.append(x)
+    else:
+      self.data[self.cur] = x
+    self.cur = (self.cur + 1) % self.max
+
+  def get(self):
+    return self.data[self.cur:]+self.data[:self.cur]
+
+
+'''
+Function estimating the min transaction fee
+required for the confirmation of a transaction
+by the next block
+'''
+def estimate_fee(rpc_options, period):
+  try:
+    last_b_hash = None
+    prev_block_ts = None
+    nb_samples = math.floor(10 * 60 / period)
+    delta_weights = RingBuffer(nb_samples)
+    interblocks = RingBuffer(144)
+    conn_string = 'http://{username}:{password}@{connection}'.format(**rpc_options)
+    
+    while True:
+      start = time.time()
+      weights = defaultdict(float)
+
+      btcd_wrapper = AuthServiceProxy(conn_string)
+        
+      b_hash = btcd_wrapper.getbestblockhash()
+      if b_hash != last_b_hash:
+        prev_weights = defaultdict(float)
+        last_b_hash = b_hash
+        block = btcd_wrapper.getblock(b_hash, 1)
+        if block is not None:
+          ts = block.get('time', 0)
+          if ts > 0:
+            if prev_block_ts is not None:
+              delay = ts - prev_block_ts
+              interblocks.append(delay)
+            prev_block_ts = ts
+
+      l_interblocks = interblocks.get()
+      nb_interblocks = float(len(l_interblocks))
+      avg_interblock = 600 if nb_interblocks == 0 else sum(l_interblocks) / nb_interblocks
+
+
+      b_template = btcd_wrapper.getblocktemplate({
+        'rules': ['segwit', 'taproot', 'csv', 'bip34', 'bip65', 'bip66']
+      })
+      txs = b_template['transactions']
+
+      for i in range(0, len(txs)):
+        tx_weight = txs[i]['weight']
+        tx_fee = txs[i]['fee']
+        tx_vsize = math.ceil(tx_weight / 4.0)
+        feerate = float(tx_fee) / tx_vsize
+        bin = math.ceil(feerate)
+        weights[bin] += tx_weight
+
+      if len(prev_weights.keys()) > 0:
+        delta = defaultdict(int)
+        keys = set(weights.keys()).union(set(prev_weights.keys()))
+        for k in keys:
+          d = max(0.0, weights[k] - prev_weights[k])
+          if d != 0.0:
+            delta[k] = d
+        delta_weights.append(delta)
+
+      l_delta_weights = delta_weights.get()
+      if len(l_delta_weights) < nb_samples / 2:
+        print('Please wait. Not enough samples collected for an estimate.')
+        continue
+
+      keys = set()
+      for d in l_delta_weights:
+        keys = keys.union(set(d.keys()))
+      ordered_keys = list(keys)
+      ordered_keys.sort(reverse=True)
+
+      cmptd_weights = copy.deepcopy(weights)
+      median_delta_weights = defaultdict(float)
+      for k in ordered_keys:
+        median_delta_weights[k] = statistics.median([float(d[k]) for d in l_delta_weights])
+        cmptd_weights[k] += median_delta_weights[k] * avg_interblock / period
+
+      min_fee = 1
+      if sum(cmptd_weights.values()) >= 4000000:
+        weight = 0
+        for k in ordered_keys:
+          weight += cmptd_weights[k]
+          if weight >= 4000000:
+            min_fee = k
+            break
+
+      print('Recommended fee is %dsat/vbyte' % min_fee)
+
+      prev_weights = copy.deepcopy(weights)
+
+      elapsed = round((time.time() - start), 0)
+      time.sleep(period - elapsed)
+
+  except Exception as e:
+    print(e)
+
+
+'''
+Usage message for this module
+'''  
+def usage():
+  sys.stdout.write('python estimator_economic.py --connection <host>:<port> --username <username> --password <password> [--refresh <delay>]\n');
+  sys.stdout.write('\n\n[-c OR --connection] = Connection string to bitcoind RPC API. Must be of the form <host>:<port>')
+  sys.stdout.write('\n\n[-u OR --username] = Username used to access bitcoind RPC API.')
+  sys.stdout.write('\n\n[-p OR --password] = Password used to access bitcoind RPC API.')
+  sys.stdout.write('\n\n[-r OR --refresh] = Delay in seconds between 2 computations of the estimate.')
+  sys.stdout.flush()
+
+
+'''
+Main
+'''
+if __name__ == '__main__':
+  period = 30
+  username = ''
+  password = ''
+  connection = ''
+  argv = sys.argv[1:]
+
+  try:                                
+    opts, args = getopt.getopt(
+      argv,
+      'hu:p:c:r:',
+      ['help', 'username=', 'password=', 'connection=', 'refresh=']
+    )
+  except getopt.GetoptError:          
+    usage()                         
+    sys.exit(2)
+
+  for opt, arg in opts:
+    if opt in ('-h', '--help'):
+      usage()                     
+      sys.exit()                  
+    elif opt in ('-u', '--username'):
+      username = arg                
+    elif opt in ('-p', '--password'):
+      password = arg
+    elif opt in ('-c', '--connection'):
+      connection = arg
+    elif opt in ('-r', '--refresh'):
+      period = int(arg)
+
+  rpc_options = {
+    'username': username,
+    'password': password,
+    'connection': connection
+  }
+
+  estimate_fee(rpc_options, period)

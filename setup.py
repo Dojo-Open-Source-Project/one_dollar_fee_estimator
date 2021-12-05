@@ -2,7 +2,7 @@
 from setuptools import setup, find_packages
 
 setup(
-    name='$1 Fee Estimator',
+    name='one_dollar_fee_estimator',
     packages=find_packages(),
     version='0.1',
     description='A python script estimating the minimum feerate required for the inclusion of a bitcoin transaction into the next block.',
