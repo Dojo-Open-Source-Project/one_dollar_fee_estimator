@@ -29,6 +29,12 @@ From the results of calls made to `getblocktemplate()`, it's possible to determi
 
 The use of a rolling median instead of a rolling average allows to filter out outliers in the growth rate. These outliers usually correspond to punctual injections of large volumes of transactions into the mempool.
 
+This projects provides 2 implementations of the algorithm:
+- an economic version the fee estimator based on the feerates of individual transactions,
+- a conservative version of the fee estimator based on the feerates of transaction bundles.
+
+The latter usually provides more expensive estimates with an higher probability of being included in the next block.
+
 ### Behavior & Limitations
 
 - Important: The injection of transactions paying very high fees during a few minutes may lead to a temporary overshoot of the rolling median. This algorithm doesn't implement any mechanism capping the value of the estimated fee. It's the responsibility of the software client consuming the data feed to implement specific controls and rules based on the specificities of the use cases that it supports.
@@ -65,7 +71,9 @@ Install the dependencies with the command: python setup.py install
 
 ## Usage
 
-python estimator --connection <host>:<port> --username <username> --password <password> [--refresh <delay>]
+python estimator_economic.py --connection <host>:<port> --username <username> --password <password> [--refresh <delay>]
+
+python estimator_conservative.py --connection <host>:<port> --username <username> --password <password> [--refresh <delay>]
 
 [-c OR --connection] = Connection string to bitcoind RPC API. Must be of the form <host>:<port>
 
