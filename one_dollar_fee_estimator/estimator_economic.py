@@ -90,9 +90,6 @@ def estimate_fee(rpc_options, period):
         delta_weights.append(delta)
 
       l_delta_weights = delta_weights.get()
-      if len(l_delta_weights) < nb_samples / 2:
-        print('Please wait. Not enough samples collected for an estimate.')
-        continue
 
       keys = set()
       for d in l_delta_weights:
