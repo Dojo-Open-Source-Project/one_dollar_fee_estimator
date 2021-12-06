@@ -15,7 +15,7 @@ The $1 Fee Estimator algorithm is based on a few principles empirically validate
 
 - On a limited time range (from a dozen of minutes to a couple of hours) the flow of transactions (expressed in transaction weight) for a given fee level is roughly constant.
 
-- Bitcoin mining is a Poisson Process. On average, the next block will be found in 10 minutes. 
+- Bitcoin mining is a Poisson Process. Waiting time for next block can be described by an exponential distribution.
 
 ### Design
 
@@ -25,21 +25,19 @@ From the results of calls made to `getblocktemplate()`, it's possible to determi
 - the feerate structure of a block at time t,
 - the growth rate of each fee level since the last iteration,
 - the rolling median of the growth rate of each fee level,
-- the projected feerate structure of a block that would be found at t+10mn.
+- the projected feerate structure of a block that would be found at t+Xmn.
 
 The use of a rolling median instead of a rolling average allows to filter out outliers in the growth rate. These outliers usually correspond to punctual injections of large volumes of transactions into the mempool.
 
 This projects provides 2 implementations of the algorithm:
-- an economic version the fee estimator based on the feerates of individual transactions,
-- a conservative version of the fee estimator based on the feerates of transaction bundles.
+- a version based on the feerates of individual transactions,
+- a version based on the feerates of transaction bundles.
 
-The latter usually provides more expensive estimates with an higher probability of being included in the next block.
+For each implementation, we then derive feerate estimates corresponding to waiting times associated to different values of the CDF (i.e. CDF values of 0.5, 0.9, 0.99 and 0.999).
 
 ### Behavior & Limitations
 
 - Important: The injection of transactions paying very high fees during a few minutes may lead to a temporary overshoot of the rolling median. This algorithm doesn't implement any mechanism capping the value of the estimated fee. It's the responsibility of the software client consuming the data feed to implement specific controls and rules based on the specificities of the use cases that it supports.
-
-- This algorithm doesn't try to guess when the next block will be found since it's impossible. As a consequence, the longer it takes before a block is found, the lower the probability that first estimates made for the block will be high enough for a confirmation of the transaction by the next block.
 
 - This algorithm doesn't try to predict punctual injections of large volume of transactions into the mempool. The main consequence of such events is to decrease the probability that transactions paying a feerate estimated before the event will be confirmed by the next block. Transactions paying a feerate estimated after the event are unaffected.
 
