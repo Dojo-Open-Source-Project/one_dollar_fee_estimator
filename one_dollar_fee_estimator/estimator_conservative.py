@@ -108,9 +108,6 @@ def estimate_fee(rpc_options, period):
         delta_weights.append(delta)
 
       l_delta_weights = delta_weights.get()
-      if len(l_delta_weights) < nb_samples / 2:
-        print('Please wait. Not enough samples collected for an estimate.')
-        continue
 
       keys = set()
       for d in l_delta_weights:
@@ -118,22 +115,26 @@ def estimate_fee(rpc_options, period):
       ordered_keys = list(keys)
       ordered_keys.sort(reverse=True)
 
-      cmptd_weights = copy.deepcopy(weights)
-      median_delta_weights = defaultdict(float)
-      for k in ordered_keys:
-        median_delta_weights[k] = statistics.median([float(d[k]) for d in l_delta_weights])
-        cmptd_weights[k] += median_delta_weights[k] * avg_interblock / period
-
-      min_fee = 1
-      if sum(cmptd_weights.values()) >= 4000000:
-        weight = 0
+      min_fees = []
+      tgt_proba = [0.5, 0.9, 0.99, 0.999]
+      for p in tgt_proba:
+        cmptd_weights = copy.deepcopy(weights)
+        median_delta_weights = defaultdict(float)
+        tgt_delay = math.ceil(-avg_interblock * math.log(1-p))
         for k in ordered_keys:
-          weight += cmptd_weights[k]
-          if weight >= 4000000:
-            min_fee = k
-            break
+          median_delta_weights[k] = statistics.median([float(d[k]) for d in l_delta_weights])
+          cmptd_weights[k] += median_delta_weights[k] * tgt_delay / period
+        if sum(cmptd_weights.values()) >= 4000000:
+          weight = 0
+          for k in ordered_keys:
+            weight += cmptd_weights[k]
+            if weight >= 4000000:
+              min_fees.append(k)
+              break
+        else:
+          min_fees.append(1)
 
-      print('Recommended fee is %dsat/vbyte' % min_fee)
+      print('Recommended fee are', min_fees)
 
       prev_weights = copy.deepcopy(weights)
 
