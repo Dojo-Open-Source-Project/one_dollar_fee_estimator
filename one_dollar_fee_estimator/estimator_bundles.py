@@ -72,13 +72,31 @@ def estimate_fee(rpc_options, period):
       })
       txs = b_template['transactions']
 
-      for i in range(0, len(txs)):
-        tx_weight = txs[i]['weight']
-        tx_fee = txs[i]['fee']
-        tx_vsize = math.ceil(tx_weight / 4.0)
-        feerate = float(tx_fee) / tx_vsize
+      d_bundles = dict()
+      for i in range(1, len(txs) + 1):
+        for_deletion = set()
+        bundle = {i} | set(txs[i-1]['depends'])
+        if len(bundle) > 1:
+          for k,b in d_bundles.items():
+            intersection = b & bundle
+            if len(intersection) > 0:
+              bundle = bundle | b
+              for_deletion.add(k)
+        d_bundles[i] = bundle
+        if len(for_deletion) > 0:
+          for k in for_deletion:
+            del d_bundles[k]
+      
+      for b in d_bundles.values():
+        bundle_weight = 0
+        bundle_fee = 0
+        for i in b:
+          bundle_weight += txs[i-1]['weight']
+          bundle_fee += txs[i-1]['fee']
+        bundle_vsize = math.ceil(bundle_weight / 4.0)
+        feerate = float(bundle_fee) / bundle_vsize
         bin = math.ceil(feerate)
-        weights[bin] += tx_weight
+        weights[bin] += bundle_weight
 
       if len(prev_weights.keys()) > 0:
         delta = defaultdict(int)
@@ -116,7 +134,7 @@ def estimate_fee(rpc_options, period):
         else:
           min_fees.append(1)
 
-      print('Recommended fees are', min_fees)
+      print('Recommended fee are', min_fees)
 
       prev_weights = copy.deepcopy(weights)
 
@@ -131,7 +149,7 @@ def estimate_fee(rpc_options, period):
 Usage message for this module
 '''  
 def usage():
-  sys.stdout.write('python estimator_economic.py --connection <host>:<port> --username <username> --password <password> [--refresh <delay>]\n');
+  sys.stdout.write('python estimator_bundles.py --connection <host>:<port> --username <username> --password <password> [--refresh <delay>]\n');
   sys.stdout.write('\n\n[-c OR --connection] = Connection string to bitcoind RPC API. Must be of the form <host>:<port>')
   sys.stdout.write('\n\n[-u OR --username] = Username used to access bitcoind RPC API.')
   sys.stdout.write('\n\n[-p OR --password] = Password used to access bitcoind RPC API.')
