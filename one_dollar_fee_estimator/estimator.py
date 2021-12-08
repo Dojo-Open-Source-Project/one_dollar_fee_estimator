@@ -30,11 +30,61 @@ class RingBuffer:
 
 
 '''
+Build a hashmap of transactions weights
+'''
+def get_txs_distrib(txs):
+  weights = defaultdict(float)
+  for i in range(0, len(txs)):
+    tx_weight = txs[i]['weight']
+    tx_fee = txs[i]['fee']
+    tx_vsize = math.ceil(tx_weight / 4.0)
+    feerate = float(tx_fee) / tx_vsize
+    bin = math.ceil(feerate)
+    weights[bin] += tx_weight
+  return weights
+
+
+'''
+Build a hashmap of bundles weights
+'''
+def get_bundles_distrib(txs):
+  weights = defaultdict(float)
+  d_bundles = dict()
+
+  for i in range(1, len(txs) + 1):
+    for_deletion = set()
+    bundle = {i} | set(txs[i-1]['depends'])
+    if len(bundle) > 1:
+      for k,b in d_bundles.items():
+        intersection = b & bundle
+        if len(intersection) > 0:
+          bundle = bundle | b
+          for_deletion.add(k)
+    d_bundles[i] = bundle
+    if len(for_deletion) > 0:
+      for k in for_deletion:
+        del d_bundles[k]
+  
+  for b in d_bundles.values():
+    bundle_weight = 0
+    bundle_fee = 0
+    for i in b:
+      bundle_weight += txs[i-1]['weight']
+      bundle_fee += txs[i-1]['fee']
+    bundle_vsize = math.ceil(bundle_weight / 4.0)
+    feerate = float(bundle_fee) / bundle_vsize
+    bin = math.ceil(feerate)
+    weights[bin] += bundle_weight
+
+  return weights
+
+
+'''
 Function estimating the min transaction fee
 required for the confirmation of a transaction
 by the next block
 '''
-def estimate_fee(rpc_options, period):
+def estimate_fee(rpc_options, mode, period):
   try:
     last_b_hash = None
     prev_block_ts = None
@@ -45,8 +95,6 @@ def estimate_fee(rpc_options, period):
     
     while True:
       start = time.time()
-      weights = defaultdict(float)
-
       btcd_wrapper = AuthServiceProxy(conn_string)
         
       b_hash = btcd_wrapper.getbestblockhash()
@@ -66,45 +114,30 @@ def estimate_fee(rpc_options, period):
       nb_interblocks = float(len(l_interblocks))
       avg_interblock = 600 if nb_interblocks == 0 else sum(l_interblocks) / nb_interblocks
 
-
       b_template = btcd_wrapper.getblocktemplate({
         'rules': ['segwit', 'taproot', 'csv', 'bip34', 'bip65', 'bip66']
       })
       txs = b_template['transactions']
 
-      d_bundles = dict()
-      for i in range(1, len(txs) + 1):
-        for_deletion = set()
-        bundle = {i} | set(txs[i-1]['depends'])
-        if len(bundle) > 1:
-          for k,b in d_bundles.items():
-            intersection = b & bundle
-            if len(intersection) > 0:
-              bundle = bundle | b
-              for_deletion.add(k)
-        d_bundles[i] = bundle
-        if len(for_deletion) > 0:
-          for k in for_deletion:
-            del d_bundles[k]
-      
-      for b in d_bundles.values():
-        bundle_weight = 0
-        bundle_fee = 0
-        for i in b:
-          bundle_weight += txs[i-1]['weight']
-          bundle_fee += txs[i-1]['fee']
-        bundle_vsize = math.ceil(bundle_weight / 4.0)
-        feerate = float(bundle_fee) / bundle_vsize
-        bin = math.ceil(feerate)
-        weights[bin] += bundle_weight
+      weights = get_txs_distrib(txs) if (mode == 'txs') else get_bundles_distrib(txs)
 
       if len(prev_weights.keys()) > 0:
+        l_delta_weights = delta_weights.get()
         delta = defaultdict(int)
         keys = set(weights.keys()).union(set(prev_weights.keys()))
         for k in keys:
-          d = max(0.0, weights[k] - prev_weights[k])
-          if d != 0.0:
+          d = weights[k] - prev_weights[k]
+          if d >= 0.0:
             delta[k] = d
+          elif len(l_delta_weights) > 0:
+            delta[k] = statistics.median([float(w[k]) for w in l_delta_weights])
+          else:
+            delta[k] = 0.0
+        if len(l_delta_weights) > 0:
+          lb = min(list(weights.keys()))
+          for k in l_delta_weights[-1].keys():
+            if k < lb:
+              delta[k] = statistics.median([float(w[k]) for w in l_delta_weights])
         delta_weights.append(delta)
 
       l_delta_weights = delta_weights.get()
@@ -134,7 +167,7 @@ def estimate_fee(rpc_options, period):
         else:
           min_fees.append(1)
 
-      print('Recommended fee are', min_fees)
+      print('Recommended fees are', min_fees)
 
       prev_weights = copy.deepcopy(weights)
 
@@ -149,10 +182,11 @@ def estimate_fee(rpc_options, period):
 Usage message for this module
 '''  
 def usage():
-  sys.stdout.write('python estimator_conservative.py --connection <host>:<port> --username <username> --password <password> [--refresh <delay>]\n');
+  sys.stdout.write('python estimator.py --connection <host>:<port> --username <username> --password <password> [--mode <mode>] [--refresh <delay>]\n');
   sys.stdout.write('\n\n[-c OR --connection] = Connection string to bitcoind RPC API. Must be of the form <host>:<port>')
   sys.stdout.write('\n\n[-u OR --username] = Username used to access bitcoind RPC API.')
   sys.stdout.write('\n\n[-p OR --password] = Password used to access bitcoind RPC API.')
+  sys.stdout.write('\n\n[-m OR --mode] = Mode used for the estimate (value = txs | bundles).')
   sys.stdout.write('\n\n[-r OR --refresh] = Delay in seconds between 2 computations of the estimate.')
   sys.stdout.flush()
 
@@ -161,6 +195,7 @@ def usage():
 Main
 '''
 if __name__ == '__main__':
+  mode = 'txs'
   period = 30
   username = ''
   password = ''
@@ -170,8 +205,8 @@ if __name__ == '__main__':
   try:                                
     opts, args = getopt.getopt(
       argv,
-      'hu:p:c:r:',
-      ['help', 'username=', 'password=', 'connection=', 'refresh=']
+      'hu:p:c:m:r:',
+      ['help', 'username=', 'password=', 'connection=', 'mode=', 'refresh=']
     )
   except getopt.GetoptError:          
     usage()                         
@@ -187,6 +222,8 @@ if __name__ == '__main__':
       password = arg
     elif opt in ('-c', '--connection'):
       connection = arg
+    elif opt in ('-m', '--mode'):
+      mode = arg
     elif opt in ('-r', '--refresh'):
       period = int(arg)
 
@@ -196,4 +233,4 @@ if __name__ == '__main__':
     'connection': connection
   }
 
-  estimate_fee(rpc_options, period)
+  estimate_fee(rpc_options, mode, period)

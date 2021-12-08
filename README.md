@@ -69,15 +69,16 @@ Install the dependencies with the command: python setup.py install
 
 ## Usage
 
-python estimator_economic.py --connection <host>:<port> --username <username> --password <password> [--refresh <delay>]
+python estimator.py --connection <host>:<port> --username <username> --password <password> [--mode <mode>] [--refresh <delay>]
 
-python estimator_conservative.py --connection <host>:<port> --username <username> --password <password> [--refresh <delay>]
 
 [-c OR --connection] = Connection string to bitcoind RPC API. Must be of the form <host>:<port>
 
 [-u OR --username] = Username used to access bitcoind RPC API.
 
 [-p OR --password] = Password used to access bitcoind RPC API.
+
+[-m OR --mode] = Mode used for the estimate (value = txs | bundles).
 
 [-r OR --refresh] = Delay in seconds between 2 iterations of the computation.
 
