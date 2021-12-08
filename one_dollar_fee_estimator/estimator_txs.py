@@ -81,12 +81,22 @@ def estimate_fee(rpc_options, period):
         weights[bin] += tx_weight
 
       if len(prev_weights.keys()) > 0:
+        l_delta_weights = delta_weights.get()
         delta = defaultdict(int)
         keys = set(weights.keys()).union(set(prev_weights.keys()))
         for k in keys:
-          d = max(0.0, weights[k] - prev_weights[k])
-          if d != 0.0:
+          d = weights[k] - prev_weights[k]
+          if d >= 0.0:
             delta[k] = d
+          elif len(l_delta_weights) > 0:
+            delta[k] = statistics.median([float(w[k]) for w in l_delta_weights])
+          else:
+            delta[k] = 0.0
+        if len(l_delta_weights) > 0:
+          lb = min(list(weights.keys()))
+          for k in l_delta_weights[-1].keys():
+            if k < lb:
+              delta[k] = statistics.median([float(w[k]) for w in l_delta_weights])
         delta_weights.append(delta)
 
       l_delta_weights = delta_weights.get()
