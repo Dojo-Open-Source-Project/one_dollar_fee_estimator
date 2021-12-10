@@ -129,15 +129,10 @@ def estimate_fee(rpc_options, mode, period):
         delta = defaultdict(int)
         keys = set(weights.keys()).union(set(prev_weights.keys()))
         for k in keys:
-          if len(l_delta_weights) > 0:
-            mdn_deltas_k = statistics.median([float(w[k]) for w in l_delta_weights])
-          else:
-            mdn_deltas_k = 0.0
-          if k < lb_feerate:
-            delta[k] = mdn_deltas_k
-          else:
-            d = weights[k] - prev_weights[k]
-            delta[k] = d if (d >= 0.0) else mdn_deltas_k
+          deltas_k = [float(w[k]) for w in l_delta_weights]
+          mdn_deltas_k = 0.0 if (len(l_delta_weights) == 0) else statistics.median(deltas_k)
+          d = weights[k] - prev_weights[k]
+          delta[k] = d if (k >= lb_feerate and d >= 0.0) else mdn_deltas_k
         if len(l_delta_weights) > 0:
           for k in l_delta_weights[-1].keys():
             if k < lb_feerate:
@@ -156,11 +151,11 @@ def estimate_fee(rpc_options, mode, period):
       tgt_proba = [0.5, 0.9, 0.99, 0.999]
       for p in tgt_proba:
         cmptd_weights = copy.deepcopy(weights)
-        median_delta_weights = defaultdict(float)
+        mdn_delta_weights = defaultdict(float)
         tgt_delay = math.ceil(-avg_interblock * math.log(1-p))
         for k in ordered_keys:
-          median_delta_weights[k] = statistics.median([float(d[k]) for d in l_delta_weights])
-          cmptd_weights[k] += median_delta_weights[k] * tgt_delay / period
+          mdn_delta_weights[k] = statistics.median([float(d[k]) for d in l_delta_weights])
+          cmptd_weights[k] += mdn_delta_weights[k] * tgt_delay / period
         if sum(cmptd_weights.values()) < 4000000:
           min_fees.append(1)
         else:
