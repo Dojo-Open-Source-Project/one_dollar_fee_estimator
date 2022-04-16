@@ -4,7 +4,7 @@ The $1 Fee Estimator is an algorithm designed to return a feerate:
 - allowing the confirmation of a Bitcoin transaction by the next block,
 - lower than the median feerate paid by the transactions included in the next block. 
 
-Despite its simplicity, the $1 Fee Estimator requires very few data to perform well and is only about 100 lines of code, making it easy to deploy or to implement in all programming languages.
+Despite its simplicity, the $1 Fee Estimator requires very few data to perform well and is less than 200 lines of code, making it easy to deploy or to implement in all programming languages.
 
 
 ## Principles
