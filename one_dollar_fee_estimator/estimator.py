@@ -175,7 +175,8 @@ def estimate_fee(rpc_options, mode, period):
       prev_weights = copy.deepcopy(weights)
 
       elapsed = round((time.time() - start), 0)
-      time.sleep(period - elapsed)
+      if elapsed < period:
+        sleep(period - elapsed)
 
   except Exception as e:
     print(e)
