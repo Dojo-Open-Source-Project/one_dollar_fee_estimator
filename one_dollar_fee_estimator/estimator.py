@@ -157,7 +157,7 @@ def estimate_fee(rpc_options, mode, period):
           mdn_delta_weights[k] = statistics.median([float(d[k]) for d in l_delta_weights])
           cmptd_weights[k] += mdn_delta_weights[k] * tgt_delay / period
         if sum(cmptd_weights.values()) < 4000000:
-          min_fees.append(1)
+          min_fees.append(lb_feerate)
         else:
           weight = sum([v for k,v in weights.items() if k < lb_feerate])
           for k in ordered_keys:
