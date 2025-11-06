@@ -39,7 +39,10 @@ def get_txs_distrib(txs):
     tx_fee = txs[i]['fee']
     tx_vsize = math.ceil(tx_weight / 4.0)
     feerate = float(tx_fee) / tx_vsize
-    bin = math.ceil(feerate)
+    if feerate >= 1.0:
+      bin = math.ceil(feerate)
+    else:
+      bin = math.ceil(feerate * 10) / 10
     weights[bin] += tx_weight
   return weights
 
@@ -73,7 +76,10 @@ def get_bundles_distrib(txs):
       bundle_fee += txs[i-1]['fee']
     bundle_vsize = math.ceil(bundle_weight / 4.0)
     feerate = float(bundle_fee) / bundle_vsize
-    bin = math.ceil(feerate)
+    if feerate >= 1.0:
+      bin = math.ceil(feerate)
+    else:
+      bin = math.ceil(feerate * 10) / 10
     weights[bin] += bundle_weight
 
   return weights
